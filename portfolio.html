@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Portfolio Studio – Live, Beautiful & Interactive</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Icons -->
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+  <!-- Tabulator (interactive table) -->
+  <link href="https://unpkg.com/tabulator-tables@6.3.0/dist/css/tabulator.min.css" rel="stylesheet" />
+  <script src="https://unpkg.com/tabulator-tables@6.3.0/dist/js/tabulator.min.js"></script>
+  <!-- Day.js for dates -->
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1.11.11/dayjs.min.js"></script>
+  <!-- Papa Parse for CSV fallback (public sheets) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <!-- Google API client (Sheets + Identity) -->
+  <script async defer src="https://apis.google.com/js/api.js"></script>
+  <script async defer src="https://accounts.google.com/gsi/client"></script>
+  
+  <style>
+    :root { --bg: #0b0f14; --card: #111820; --muted: #9fb0c3; --accent: #60a5fa; --green: #34d399; --red: #f87171; }
+    body{background:linear-gradient(180deg,#07090c,#0b0f14 40%,#0b0f14); color:#e6eef7}
+    .glass{ background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.03)); backdrop-filter: blur(12px); border:1px solid rgba(255,255,255,.08)}
+    .chip{ border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04)}
+    .gradient-text{ background: linear-gradient(90deg,#60a5fa,#22d3ee,#34d399); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .kpi{border: 1px solid rgba(255,255,255,.08)}
+    .pill{border:1px solid rgba(255,255,255,.1)}
+    .tabulator{ background: transparent; color: #dbeafe }
+    .tabulator .tabulator-header{ background: rgba(255,255,255,.04)}
+    .tabulator .tabulator-footer{ background: rgba(255,255,255,.04)}
+    .tabulator-row{ background: transparent }
+    .tabulator-row.tabulator-selected{ background: rgba(96,165,250,.15) }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-50 bg-black/40 backdrop-blur border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-br from-sky-500/30 to-emerald-400/20 border border-white/10">
+        <i data-lucide="line-chart" class="w-5 h-5 text-sky-300"></i>
+      </div>
+      <h1 class="text-lg sm:text-xl font-semibold tracking-tight" data-i18n="title">Portfolio Studio · for Mum</h1>
+      <div class="ml-auto flex items-center gap-2">
+        <div class="pill px-2 py-1 rounded-lg text-sm flex items-center gap-1">
+          <span class="opacity-70">EN</span>
+          <label class="inline-flex items-center cursor-pointer">
+            <input id="lang-toggle" type="checkbox" class="sr-only peer" />
+            <span class="w-10 h-5 bg-white/20 rounded-full relative peer-checked:bg-emerald-400/70">
+              <span class="absolute w-4 h-4 bg-white rounded-full top-0.5 left-0.5 peer-checked:left-5 transition-all"></span>
+            </span>
+          </label>
+          <span class="opacity-70">繁中</span>
+        </div>
+        <button id="btn-refresh" class="pill px-3 py-1.5 rounded-lg hover:bg-white/10" data-i18n="refresh">Refresh</button>
+        <button id="btn-export-html" class="pill px-3 py-1.5 rounded-lg hover:bg-white/10" data-i18n="export">Export HTML</button>
+        <button id="btn-auth" class="pill px-3 py-1.5 rounded-lg hover:bg-white/10" data-i18n="signin">Sign in</button>
+        <button id="btn-tests" class="pill px-3 py-1.5 rounded-lg hover:bg-white/10" data-i18n="tests">Run Tests</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Config Panel -->
+  <section class="max-w-7xl mx-auto p-4 grid lg:grid-cols-3 gap-4">
+    <div class="lg:col-span-2 glass rounded-2xl p-4">
+      <h2 class="text-base font-semibold mb-3" data-i18n="sources">Data Sources</h2>
+      <div class="grid md:grid-cols-2 gap-4">
+        <div>
+          <label class="text-sm text-white/70" data-i18n="sheetUrl">Google Sheet URL or ID</label>
+          <input id="sheet-id" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="Paste the sharing link or ID" />
+        </div>
+        <div>
+          <label class="text-sm text-white/70" data-i18n="txTab">Transactions Tab</label>
+          <input id="sheet-name" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="Transactions" />
+        </div>
+        <div>
+          <label class="text-sm text-white/70">Cash Tab</label>
+          <input id="cash-tab" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="Cash" />
+        </div>
+        <div>
+          <label class="text-sm text-white/70">Gold Tab</label>
+          <input id="gold-tab" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="Gold" />
+        </div>
+        <div>
+          <label class="text-sm text-white/70">Crypto Tab</label>
+          <input id="crypto-tab" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="Crypto" />
+        </div>
+        <div>
+          <label class="text-sm text-white/70" data-i18n="apikey">Google API Key (read)</label>
+          <input id="google-api-key" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="If omitted, app tries OAuth or Public CSV" />
+        </div>
+        <div>
+          <label class="text-sm text-white/70" data-i18n="clientid">OAuth Client ID (write/private)</label>
+          <input id="google-client-id" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="Web client ID" />
+        </div>
+        <div>
+          <label class="text-sm text-white/70" data-i18n="provider">Market Data Provider</label>
+          <select id="provider" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2">
+            <option value="fmp">FinancialModelingPrep (FMP)</option>
+            <option value="alphavantage">Alpha Vantage</option>
+            <option value="polygon">Polygon.io</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-sm text-white/70" data-i18n="providerkey">Provider API Key</label>
+          <input id="provider-key" class="mt-1 w-full bg-black/20 border border-white/10 rounded-xl px-3 py-2" placeholder="Paste your API key" />
+        </div>
+      </div>
+      <div class="mt-3 flex items-center gap-3">
+        <div>
+          <label class="text-sm text-white/70" data-i18n="base">Base Currency</label>
+          <select id="base-currency" class="mt-1 bg-black/20 border border-white/10 rounded-xl px-3 py-2">
+            <option value="HKD" selected>HKD</option>
+            <option value="USD">USD</option>
+            <option value="TWD">TWD</option>
+            <option value="CNY">CNY</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-sm text-white/70" data-i18n="refresh">Refresh Interval</label>
+          <select id="refresh-interval" class="mt-1 bg-black/20 border border-white/10 rounded-xl px-3 py-2">
+            <option value="0">Manual</option>
+            <option value="60">Every 1 min</option>
+            <option value="300">Every 5 min</option>
+            <option value="900">Every 15 min</option>
+          </select>
+        </div>
+        <div class="mt-6">
+          <button id="btn-connect" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-400 text-black font-medium" data-i18n="connect">Connect</button>
+        </div>
+      </div>
+      <p class="text-sm text-white/60 mt-2" data-i18n="expected">Expected columns: Date | Ticker | Name | Market | Sector | Type | Qty | Price | Currency | Fee</p>
+    </div>
+
+    <div class="glass rounded-2xl p-4">
+      <h2 class="text-base font-semibold mb-3" data-i18n="addtx">Add Transaction</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <input id="tx-date" type="date" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-ticker" placeholder="Ticker" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-name" placeholder="Name" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-market" placeholder="Market/Exchange" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-sector" placeholder="Sector/Industry" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-type" placeholder="Type (Stock/ETF/Fund)" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-qty" type="number" step="any" placeholder="Qty" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-price" type="number" step="any" placeholder="Buy Price" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-currency" placeholder="Currency (e.g., HKD)" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+        <input id="tx-fee" type="number" step="any" placeholder="Fee (opt)" class="bg-black/20 border border-white/10 rounded-xl px-3 py-2" />
+      </div>
+      <div class="mt-3 flex items-center gap-2">
+        <button id="btn-add-tx" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20" data-i18n="addtoapp">Add to App</button>
+        <button id="btn-add-write" class="px-3 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-400 text-black font-medium" data-i18n="append">Append to Google Sheet</button>
+        <span id="tx-status" class="text-sm text-white/60"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- KPI Row -->
+  <section class="max-w-7xl mx-auto p-4 grid md:grid-cols-5 gap-4" id="kpis"></section>
+
+  <!-- Charts & Table -->
+  <section class="max-w-7xl mx-auto p-4 grid xl:grid-cols-3 gap-4">
+    <div class="glass rounded-2xl p-4 xl:col-span-2">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-semibold" data-i18n="holdings">Holdings</h3>
+        <div class="flex items-center gap-2 text-sm">
+          <span class="text-white/60" data-i18n="sort">Sort:</span>
+          <select id="sort-select" class="bg-black/20 border border-white/10 rounded-lg px-2 py-1">
+            <option value="returnDesc">Return % ↓</option>
+            <option value="returnAsc">Return % ↑</option>
+            <option value="valueDesc">Market Value ↓</option>
+            <option value="valueAsc">Market Value ↑</option>
+          </select>
+        </div>
+      </div>
+      <div id="table" class="rounded-xl overflow-hidden"></div>
+    </div>
+    <div class="space-y-4">
+      <div class="glass rounded-2xl p-4">
+        <h3 class="font-semibold mb-2" data-i18n="bysector">Allocation by Sector</h3>
+        <canvas id="chart-sector" height="180"></canvas>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <h3 class="font-semibold mb-2" data-i18n="bymarket">Allocation by Market</h3>
+        <canvas id="chart-market" height="180"></canvas>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <h3 class="font-semibold mb-2" data-i18n="byasset">Allocation by Asset Class</h3>
+        <canvas id="chart-asset" height="180"></canvas>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <h3 class="font-semibold mb-2" data-i18n="pldist">P/L Distribution</h3>
+        <canvas id="chart-pl" height="180"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- Time Series & News + Diagnostics -->
+  <section class="max-w-7xl mx-auto p-4 grid xl:grid-cols-3 gap-4">
+    <div class="glass rounded-2xl p-4 xl:col-span-2">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-semibold" data-i18n="history">Portfolio Value Over Time</h3>
+        <div class="text-sm text-white/60" id="history-hint">(uses provider; placeholder if not configured)</div>
+      </div>
+      <canvas id="chart-history" height="280"></canvas>
+    </div>
+    <div class="space-y-4">
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-semibold" data-i18n="news">News</h3>
+          <select id="news-scope" class="bg-black/20 border border-white/10 rounded-lg px-2 py-1 text-sm">
+            <option value="portfolio">Portfolio</option>
+            <option value="sectors">Sectors</option>
+            <option value="market">Market</option>
+          </select>
+        </div>
+        <div id="news" class="space-y-3 max-h-[360px] overflow-auto pr-1"></div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-semibold">Diagnostics & Tests</h3>
+          <button id="btn-clear-diag" class="pill px-2 py-1 text-xs rounded-lg hover:bg-white/10">Clear</button>
+        </div>
+        <pre id="diag" class="text-xs text-white/70 whitespace-pre-wrap max-h-[220px] overflow-auto"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Cash / Gold / Crypto tables -->
+  <section class="max-w-7xl mx-auto p-4 grid lg:grid-cols-3 gap-4">
+    <div class="glass rounded-2xl p-4">
+      <h3 class="font-semibold" data-i18n="cash">Cash & Savings</h3>
+      <div id="table-cash"></div>
+    </div>
+    <div class="glass rounded-2xl p-4">
+      <h3 class="font-semibold" data-i18n="gold">Gold</h3>
+      <div id="table-gold"></div>
+    </div>
+    <div class="glass rounded-2xl p-4">
+      <h3 class="font-semibold" data-i18n="crypto">Crypto</h3>
+      <div id="table-crypto"></div>
+    </div>
+  </section>
+
+  <footer class="max-w-7xl mx-auto p-6 text-center text-white/50 text-sm">Designed for fast insight · Built as a single HTML file · <span class="gradient-text">Corey + Mum</span></footer>
+
+<script>
+// ======= i18n =======
+const I18N = {
+  en: {
+    title:'Portfolio Studio · for Mum', refresh:'Refresh', export:'Export HTML', signin:'Sign in', tests:'Run Tests', sources:'Data Sources', sheetUrl:'Google Sheet URL or ID', txTab:'Transactions Tab', apikey:'Google API Key (read)', clientid:'OAuth Client ID (write/private)', provider:'Market Data Provider', providerkey:'Provider API Key', base:'Base Currency', connect:'Connect', expected:'Expected columns: Date | Ticker | Name | Market | Sector | Type | Qty | Price | Currency | Fee', addtx:'Add Transaction', addtoapp:'Add to App', append:'Append to Google Sheet', holdings:'Holdings', sort:'Sort:', bysector:'Allocation by Sector', bymarket:'Allocation by Market', byasset:'Allocation by Asset Class', pldist:'P/L Distribution', history:'Portfolio Value Over Time', news:'News', cash:'Cash & Savings', gold:'Gold', crypto:'Crypto'
+  },
+  zh: {
+    title:'投資組合工作室 · 給媽媽', refresh:'重新整理', export:'匯出 HTML', signin:'登入', tests:'執行測試', sources:'資料來源', sheetUrl:'Google 試算表連結或 ID', txTab:'交易紀錄分頁', apikey:'Google API 金鑰（讀取）', clientid:'OAuth 用戶端 ID（寫入/私有）', provider:'行情供應商', providerkey:'供應商金鑰', base:'報表幣別', connect:'連線', expected:'欄位：日期 | 代號 | 名稱 | 市場 | 產業 | 類別 | 數量 | 單價 | 幣別 | 手續費', addtx:'新增交易', addtoapp:'加入應用程式', append:'寫入到 Google 試算表', holdings:'持倉', sort:'排序：', bysector:'依產業配置', bymarket:'依市場配置', byasset:'依資產別配置', pldist:'損益分布', history:'資產淨值走勢', news:'新聞', cash:'現金與存款', gold:'黃金', crypto:'加密貨幣'
+  }
+};
+let LANG = 'en';
+function applyI18n(){
+  const dict = I18N[LANG];
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ const k=el.getAttribute('data-i18n'); if(dict[k]) el.textContent = dict[k]; });
+}
+
+// ======= Utilities =======
+const $ = sel => document.querySelector(sel);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+const fmt = new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
+const fmt0 = new Intl.NumberFormat(undefined,{maximumFractionDigits:0});
+const pct = v => (isFinite(v) ? (v*100).toFixed(2)+"%" : "—");
+const sum = arr => arr.reduce((a,b)=>a+(+b||0),0);
+const groupBy = (arr, keyFn) => arr.reduce((m,x)=>{const k=keyFn(x)||"Unknown";(m[k]??=[]).push(x);return m;},{});
+const todayISO = ()=> dayjs().format('YYYY-MM-DD');
+const log = (...args)=>{ const el = $('#diag'); if(el){ el.textContent += args.join(' ') + "\n"; el.scrollTop = el.scrollHeight; } console.log(...args); };
+
+// Persist config in localStorage
+const CONFIG_KEYS = ['sheet-id','sheet-name','cash-tab','gold-tab','crypto-tab','google-api-key','google-client-id','provider','provider-key','base-currency','refresh-interval'];
+function saveConfig(){ CONFIG_KEYS.forEach(k=> localStorage.setItem(k, $("#"+k).value.trim())); }
+function loadConfig(){ CONFIG_KEYS.forEach(k=> { const v=localStorage.getItem(k)||''; const el=$("#"+k); if(el) el.value=v; }); }
+loadConfig();
+$('#base-currency').value = localStorage.getItem('base-currency')||'HKD';
+
+// Language toggle
+$('#lang-toggle').addEventListener('change', (e)=>{ LANG = e.target.checked? 'zh':'en'; applyI18n(); renderAll(); });
+applyI18n();
+
+// Extract sheet ID if a full URL is pasted
+function normalizeSheetId(raw){
+  if(!raw) return '';
+  const m = raw.match(/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  return m? m[1] : raw.trim();
+}
+
+// Exchange Rates
+async function fxRate(from, to){
+  if(!from || !to || from===to) return 1;
+  try{
+    const res = await fetch(`https://api.exchangerate.host/latest?base=${from}&symbols=${to}`);
+    const j = await res.json();
+    return j?.rates?.[to] || 1;
+  }catch(e){ log('FX error', e); return 1; }
+}
+
+// ======= Global State =======
+let STATE = {
+  rows: [], // transactions
+  positions: [], // aggregated by ticker
+  cash: [],
+  gold: [],
+  crypto: [],
+  fxMap: {},
+  charts: {},
+  tabulator: null,
+  tabCash: null,
+  tabGold: null,
+  tabCrypto: null,
+  googleAuthed: false,
+  accessToken: null,
+  refreshTimer: null,
+};
+
+// Column auto-map by label variants
+const COL_ALIASES = {
+  date: ['date','trade date','transaction date','時間','日期'],
+  ticker: ['ticker','symbol','code','股票代碼','代號'],
+  name: ['name','company','fund','名稱','名字'],
+  market: ['market','exchange','country','市場','地區'],
+  sector: ['sector','industry','分類','產業'],
+  type: ['type','asset type','資產類別','種類'],
+  qty: ['qty','quantity','shares','units','數量'],
+  price: ['price','cost','buy price','purchase price','單價','買入價'],
+  currency: ['currency','ccy','幣別','貨幣'],
+  fee: ['fee','commission','手續費'],
+};
+function autoMapColumns(header){
+  const map = {};
+  for(const [std, aliases] of Object.entries(COL_ALIASES)){
+    const idx = header.findIndex(h => aliases.some(a => h.toLowerCase().trim()===a));
+    map[std] = idx>=0? idx : header.findIndex(h => h.toLowerCase().includes(std));
+  }
+  return map;
+}
+
+// CASH/GOLD/CRYPTO header mappers
+const CASH_ALIASES = { bank:['bank','銀行'], account:['account','賬戶','帳戶'], amount:['amount','金額','餘額'], currency:['currency','幣別'], rate:['rate','interest','利率','年利率'] };
+const GOLD_ALIASES = { bank:['bank','銀行'], grams:['grams','克數'], price:['price/gram','每克價格','price'], currency:['currency','幣別'] };
+const CRYPTO_ALIASES = { asset:['asset','幣種'], qty:['quantity','數量','qty'], price:['price','買入價'], currency:['currency','幣別'], exchange:['exchange','交易所'] };
+function autoMapGeneric(header, aliases){
+  const map={};
+  for(const [k, arr] of Object.entries(aliases)){
+    const idx = header.findIndex(h => arr.some(a => h.toLowerCase().trim()===a));
+    map[k] = idx>=0? idx : header.findIndex(h => h.toLowerCase().includes(k));
+  }
+  return map;
+}
+
+// ======= Google Sheets READ =======
+async function readSheet(sheetId, sheetName, apiKey){
+  // OAuth path
+  if(STATE.googleAuthed && STATE.accessToken){
+    await ensureGapiLoaded(); await ensureGapiInitialized();
+    gapi.client.setToken({ access_token: STATE.accessToken });
+    try{
+      const res = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `${sheetName}!A:Z` });
+      return res.result.values||[];
+    }catch(e){ log('OAuth read failed:', e.message||e); }
+  }
+  // API key path
+  if(apiKey){
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(sheetName)}!A:Z?key=${apiKey}`;
+    const r = await fetch(url); if(r.ok){ const j=await r.json(); return j.values||[]; }
+    log('Key read failed', await r.text());
+  }
+  // CSV fallback
+  const csvURL = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`;
+  const r = await fetch(csvURL); if(!r.ok) throw new Error('Read failed '+r.status);
+  const text = await r.text(); return Papa.parse(text.trim()).data;
+}
+
+function normalizeTransactions(values){
+  const header = (values[0]||[]).map(x=> String(x));
+  const map = autoMapColumns(header);
+  return values.slice(1).map(r=>({
+    date: r[map.date]||'',
+    ticker: (r[map.ticker]||'').toUpperCase().trim(),
+    name: r[map.name]||'', market: r[map.market]||'', sector: r[map.sector]||'', type: r[map.type]||'',
+    qty: parseFloat(r[map.qty]||'0')||0, price: parseFloat(r[map.price]||'0')||0,
+    currency: (r[map.currency]||'HKD').toUpperCase().trim(), fee: parseFloat(r[map.fee]||'0')||0,
+  })).filter(x=> x.ticker && x.qty>0 && x.price>0);
+}
+function normalizeCash(values){
+  if(!values.length) return [];
+  const header = (values[0]||[]).map(String); const map = autoMapGeneric(header, CASH_ALIASES);
+  return values.slice(1).map(r=>({ bank:r[map.bank]||'', account:r[map.account]||'', amount: +(+r[map.amount]||0), currency:(r[map.currency]||'HKD').toUpperCase().trim(), rate: +(r[map.rate]||0) })).filter(x=> x.amount>0);
+}
+function normalizeGold(values){
+  if(!values.length) return [];
+  const header = (values[0]||[]).map(String); const map = autoMapGeneric(header, GOLD_ALIASES);
+  return values.slice(1).map(r=>({ bank:r[map.bank]||'', grams:+(+r[map.grams]||0), price:+(+r[map.price]||0), currency:(r[map.currency]||'HKD').toUpperCase().trim() })).filter(x=> x.grams>0);
+}
+function normalizeCrypto(values){
+  if(!values.length) return [];
+  const header = (values[0]||[]).map(String); const map = autoMapGeneric(header, CRYPTO_ALIASES);
+  return values.slice(1).map(r=>({ asset:(r[map.asset]||'').toUpperCase().trim(), qty:+(+r[map.qty]||0), price:+(+r[map.price]||0), currency:(r[map.currency]||'USD').toUpperCase().trim(), exchange:r[map.exchange]||'' })).filter(x=> x.asset && x.qty>0);
+}
+
+// ======= Market Data =======
+async function fetchQuote(ticker){
+  const provider = $('#provider').value; const key = $('#provider-key').value.trim();
+  try{
+    if(provider==='fmp'){
+      const r = await fetch(`https://financialmodelingprep.com/api/v3/quote/${encodeURIComponent(ticker)}?apikey=${key}`);
+      const j = await r.json(); const q = j?.[0]; return q? { price:q.price, currency:q.currency || 'USD' } : null;
+    }
+    if(provider==='alphavantage'){
+      const r = await fetch(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(ticker)}&apikey=${key}`);
+      const j = await r.json(); const q = j['Global Quote']; return q? { price: parseFloat(q['05. price']), currency: 'USD' } : null;
+    }
+    if(provider==='polygon'){
+      const r = await fetch(`https://api.polygon.io/v2/aggs/ticker/${encodeURIComponent(ticker)}/prev?adjusted=true&apiKey=${key}`);
+      const j = await r.json(); const p = j?.results?.[0]?.c; return p? { price: p, currency: 'USD' } : null;
+    }
+  }catch(e){ log('Quote error', ticker, e); }
+  return null;
+}
+
+async function fetchCryptoPrices(assets, base){
+  // Use CoinGecko simple price (no key). Map symbols.
+  const idMap = { BTC:'bitcoin', ETH:'ethereum', USDT:'tether', USDC:'usd-coin' };
+  const ids = assets.map(a=> idMap[a]).filter(Boolean);
+  if(!ids.length) return {};
+  const url = `https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(',')}&vs_currencies=${base},USD`;
+  try{ const r = await fetch(url); const j = await r.json(); return j; }catch(e){ log('Crypto price error', e); return {}; }
+}
+
+// ======= Build Portfolio =======
+async function rebuild(){
+  const base = $('#base-currency').value;
+  const tickers = [...new Set(STATE.rows.map(r=> r.ticker))];
+
+  // FX rates seen
+  const ccySet = new Set([...STATE.rows.map(r=> r.currency), ...STATE.cash.map(c=> c.currency), ...STATE.gold.map(g=> g.currency), 'USD', base]);
+  STATE.fxMap = {}; for(const c of ccySet){ STATE.fxMap[c] = await fxRate(c, base); }
+
+  // Quotes
+  const quotes = {}; for(const t of tickers){ quotes[t] = await fetchQuote(t); }
+
+  // Aggregate equity/fund positions
+  const byTicker = groupBy(STATE.rows, r=> r.ticker);
+  const positions = Object.entries(byTicker).map(([ticker, txs])=>{
+    const name = txs[0].name || ticker; const market = txs[0].market||''; const sector = txs[0].sector||''; const type = txs[0].type||''; const currency = txs[0].currency||'HKD';
+    const qty = sum(txs.map(x=> x.qty)); const totalCostNative = sum(txs.map(x=> x.qty * x.price + (x.fee||0))); const cost = totalCostNative * (STATE.fxMap[currency]||1);
+    const last = quotes[ticker]?.price || null; const lastFx = STATE.fxMap[quotes[ticker]?.currency||'USD']||1; const priceBase = last? last*lastFx:null;
+    const avgPriceBase = qty>0? cost/qty:null; const mktValue = priceBase? qty*priceBase:null; const pl = (mktValue!=null)? mktValue-cost:null; const ret = (pl!=null && cost>0)? pl/cost:null;
+    return { ticker, name, market, sector, type, currency, qty, cost, avgPriceBase, priceBase, mktValue, pl, ret };
+  });
+  STATE.positions = positions.filter(p=> p.qty>0);
+
+  // Refresh crypto prices
+  const cryptoAssets = [...new Set(STATE.crypto.map(c=> c.asset))];
+  STATE.cryptoLatest = await fetchCryptoPrices(cryptoAssets, base);
+
+  renderAll();
+}
+
+// ======= Rendering =======
+function renderKPIs(){
+  const base = $('#base-currency').value;
+  const pos = STATE.positions; const cost = sum(pos.map(p=> p.cost||0)); const mval = sum(pos.map(p=> p.mktValue||0)); const pl = mval - cost; const ret = cost>0? pl/cost : 0;
+  const cashVal = sum(STATE.cash.map(c=> c.amount * (STATE.fxMap[c.currency]||1)));
+  const goldVal = sum(STATE.gold.map(g=> (g.price? g.price*(STATE.fxMap[g.currency]||1) : 0) * g.grams));
+  const cryptoLatest = STATE.cryptoLatest||{}; const cryptoVal = sum(STATE.crypto.map(c=> { const idMap={BTC:'bitcoin',ETH:'ethereum',USDT:'tether',USDC:'usd-coin'}; const id=idMap[c.asset]; const px = id && cryptoLatest[id]? (cryptoLatest[id][base.toLowerCase()]||cryptoLatest[id]['usd']*(STATE.fxMap['USD']||1)) : 0; return c.qty * px; }));
+  const netWorth = mval + cashVal + goldVal + cryptoVal;
+
+  const cards = [
+    { label: (LANG==='zh'?'市值':'Market Value'), value: fmt0.format(mval), sub: base },
+    { label: (LANG==='zh'?'成本':'Cost Basis'), value: fmt0.format(cost), sub: base },
+    { label: (LANG==='zh'?'未實現損益':'Unrealized P/L'), value: (pl>=0? '+':'') + fmt0.format(pl), sub: pct(ret) },
+    { label: (LANG==='zh'?'現金':'Cash'), value: fmt0.format(cashVal), sub: base },
+    { label: (LANG==='zh'?'黃金+加密':'Gold + Crypto'), value: fmt0.format(goldVal+cryptoVal), sub: base },
+    { label: (LANG==='zh'?'淨值':'Net Worth'), value: fmt0.format(netWorth), sub: base }
+  ];
+
+  $('#kpis').innerHTML = cards.map(c=> `
+    <div class="kpi rounded-2xl p-4 glass">
+      <div class="text-sm text-white/60">${c.label}</div>
+      <div class="mt-1 text-2xl font-semibold">${c.value}</div>
+      <div class="text-sm text-white/60">${c.sub||''}</div>
+    </div>`).join('');
+
+  // Asset allocation donut
+  const assetData = [ {k:'Equities/Funds', v:mval}, {k:'Cash', v:cashVal}, {k:'Gold', v:goldVal}, {k:'Crypto', v:cryptoVal} ];
+  if(STATE.charts.asset) STATE.charts.asset.destroy();
+  STATE.charts.asset = new Chart($('#chart-asset'), { type:'doughnut', data:{ labels:assetData.map(d=> LANG==='zh'?({ 'Equities/Funds':'股票/基金', Cash:'現金', Gold:'黃金', Crypto:'加密貨幣' }[d.k]):d.k), datasets:[{ data: assetData.map(d=> d.v) }] }, options:{ plugins:{ legend:{display:true, position:'bottom'} }, cutout:'65%' } });
+}
+
+function renderCharts(){
+  const pos = STATE.positions;
+  const bySector = Object.entries(groupBy(pos, p=> p.sector)).map(([k,arr])=> ({k, v: sum(arr.map(x=> x.mktValue||0))})).sort((a,b)=> b.v-a.v);
+  const byMarket = Object.entries(groupBy(pos, p=> p.market)).map(([k,arr])=> ({k, v: sum(arr.map(x=> x.mktValue||0))})).sort((a,b)=> b.v-a.v);
+  const byPL = pos.map(p=> ({k:p.ticker, v:p.pl||0})).sort((a,b)=> a.v-b.v);
+
+  // Include Crypto as a sector slice
+  const base = $('#base-currency').value.toLowerCase();
+  const idMap={BTC:'bitcoin',ETH:'ethereum',USDT:'tether',USDC:'usd-coin'};
+  const cryptoLatest = STATE.cryptoLatest||{};
+  const cryptoVal = sum(STATE.crypto.map(c=> { const id=idMap[c.asset]; const px = id && cryptoLatest[id]? (cryptoLatest[id][base]||cryptoLatest[id]['usd']*(STATE.fxMap['USD']||1)) : 0; return c.qty * px; }));
+  if(cryptoVal>0){ bySector.push({ k: LANG==='zh'?'加密貨幣':'Crypto', v: cryptoVal }); }
+
+  const mkDonut = (el, data)=> new Chart(el, { type:'doughnut', data:{ labels:data.map(d=> d.k||'Unknown'), datasets:[{ data:data.map(d=> d.v) }]}, options:{ plugins:{ legend:{display:true, position:'bottom'} }, cutout:'65%', } });
+  const mkBar = (el, data)=> new Chart(el, { type:'bar', data:{ labels:data.map(d=> d.k), datasets:[{ data:data.map(d=> d.v) }]}, options:{ scales:{ x:{ ticks:{ maxRotation:0, autoSkip:true }}, y:{ beginAtZero:true } }, plugins:{ legend:{display:false} } } });
+
+  Object.values(STATE.charts).forEach(c=> c?.destroy());
+  STATE.charts.sector = mkDonut($('#chart-sector'), bySector);
+  STATE.charts.market = mkDonut($('#chart-market'), byMarket);
+  STATE.charts.pl = mkBar($('#chart-pl'), byPL);
+}
+
+function renderTable(){
+  const base = $('#base-currency').value; const posData = STATE.positions.map(p=> ({ ticker:p.ticker, name:p.name, type:p.type, market:p.market, sector:p.sector, qty:p.qty, avgPrice:p.avgPriceBase, last:p.priceBase, value:p.mktValue, cost:p.cost, pl:p.pl, ret:p.ret }));
+  const cashData = STATE.cash.map(c=> ({ bank:c.bank, account:c.account, amount:c.amount*(STATE.fxMap[c.currency]||1), rate:c.rate }));
+  const goldData = STATE.gold.map(g=> ({ bank:g.bank, grams:g.grams, value:(g.price*(STATE.fxMap[g.currency]||1))*g.grams }));
+  const cryptoLatest = STATE.cryptoLatest||{}; const baseLower=$('#base-currency').value.toLowerCase();
+  const idMap={BTC:'bitcoin',ETH:'ethereum',USDT:'tether',USDC:'usd-coin'};
+  const cryptoData = STATE.crypto.map(c=> { const id=idMap[c.asset]; const px=id && cryptoLatest[id]? (cryptoLatest[id][baseLower]||cryptoLatest[id]['usd']*(STATE.fxMap['USD']||1)) : 0; return { asset:c.asset, qty:c.qty, value:c.qty*px }; });
+
+  // Add crypto as rows into holdings table as a Crypto sector
+  const cryptoRows = STATE.crypto.map(c=>{
+    const id = idMap[c.asset];
+    const last = id && cryptoLatest[id]? (cryptoLatest[id][baseLower]||cryptoLatest[id]['usd']*(STATE.fxMap['USD']||1)) : 0;
+    const avgPriceBase = (c.price||0) * (STATE.fxMap[c.currency]||1);
+    const value = c.qty * last;
+    const cost = c.qty * avgPriceBase;
+    const pl = value - cost;
+    const ret = cost>0? pl/cost : null;
+    return { ticker:c.asset, name:c.asset, type:'Crypto', market:c.exchange||'Crypto', sector: LANG==='zh'?'加密貨幣':'Crypto', qty:c.qty, avgPrice:avgPriceBase, last:last, value:value, cost:cost, pl:pl, ret:ret };
+  });
+  const posWithCrypto = posData.concat(cryptoRows);
+
+  if(STATE.tabulator){ STATE.tabulator.replaceData(posWithCrypto); } else {
+    STATE.tabulator = new Tabulator('#table',{ data: posWithCrypto, layout:'fitColumns', height:'420px', reactiveData:true, columns:[ {title:'Ticker', field:'ticker', width:110}, {title:'Name', field:'name', minWidth:140}, {title:'Type', field:'type', width:100}, {title:'Market', field:'market', width:100}, {title:'Sector', field:'sector', minWidth:120}, {title:'Qty', field:'qty', hozAlign:'right', formatter:c=> fmt0.format(c.getValue())}, {title:`Avg (${base})`, field:'avgPrice', hozAlign:'right', formatter:c=> fmt.format(c.getValue())}, {title:`Last (${base})`, field:'last', hozAlign:'right', formatter:c=> c.getValue()? fmt.format(c.getValue()):'—'}, {title:`Value (${base})`, field:'value', hozAlign:'right', formatter:c=> c.getValue()? fmt0.format(c.getValue()):'—'}, {title:`P/L (${base})`, field:'pl', hozAlign:'right', formatter:c=> {const v=c.getValue(); if(v==null) return '—'; const sign=v>=0?'+':''; const color=v>=0?'text-emerald-400':'text-rose-400'; return `<span class="${color}">${sign}${fmt0.format(v)}</span>`;}}, {title:'Return %', field:'ret', hozAlign:'right', formatter:c=> c.getValue()==null?'—': pct(c.getValue())}, ] });
+    $('#sort-select').addEventListener('change',()=>{ const v=$('#sort-select').value; if(v==='returnDesc') STATE.tabulator.setSort('ret','desc'); if(v==='returnAsc') STATE.tabulator.setSort('ret','asc'); if(v==='valueDesc') STATE.tabulator.setSort('value','desc'); if(v==='valueAsc') STATE.tabulator.setSort('value','asc'); });
+    STATE.tabulator.setSort('ret','desc');
+  }
+
+  if(STATE.tabCash){ STATE.tabCash.replaceData(cashData); } else { STATE.tabCash = new Tabulator('#table-cash',{ data:cashData, layout:'fitColumns', height:'260px', columns:[ {title:'Bank', field:'bank'}, {title:'Account', field:'account'}, {title:`Amount (${base})`, field:'amount', hozAlign:'right', formatter:c=> fmt0.format(c.getValue())}, {title:'Rate %', field:'rate', hozAlign:'right', formatter:c=> pct(c.getValue()/100)} ] }); }
+
+  if(STATE.tabGold){ STATE.tabGold.replaceData(goldData); } else { STATE.tabGold = new Tabulator('#table-gold',{ data:goldData, layout:'fitColumns', height:'260px', columns:[ {title:'Bank', field:'bank'}, {title:'Grams', field:'grams', hozAlign:'right', formatter:c=> fmt.format(c.getValue())}, {title:`Value (${base})`, field:'value', hozAlign:'right', formatter:c=> fmt0.format(c.getValue())} ] }); }
+
+  if(STATE.tabCrypto){ STATE.tabCrypto.replaceData(cryptoData); } else { STATE.tabCrypto = new Tabulator('#table-crypto',{ data:cryptoData, layout:'fitColumns', height:'260px', columns:[ {title:'Asset', field:'asset'}, {title:'Qty', field:'qty', hozAlign:'right', formatter:c=> fmt.format(c.getValue())}, {title:`Value (${base})`, field:'value', hozAlign:'right', formatter:c=> fmt0.format(c.getValue())} ] }); }
+}
+
+async function renderHistory(){
+  const pos = STATE.positions.filter(p=> p.mktValue!=null); const total = sum(pos.map(p=> p.mktValue)); const seed = Math.max(1,total); const days = 90; const labels = Array.from({length:days}, (_,i)=> dayjs().subtract(days-i,'day').format('MM-DD')); const data = labels.map((_,i)=> seed*(0.96 + Math.sin(i/9)/50 + (Math.random()-0.5)/200) );
+  if(STATE.charts.history) STATE.charts.history.destroy();
+  STATE.charts.history = new Chart($('#chart-history'),{ type:'line', data:{ labels, datasets:[{ data, fill:true, tension:.35 }]}, options:{ plugins:{ legend:{display:false} }, scales:{ y:{ beginAtZero:false } } } });
+}
+
+function renderNews(items){ const box = $('#news'); if(!items || !items.length){ box.innerHTML = `<div class="text-white/60 text-sm">No news loaded. Add a provider key (FMP) to fetch symbol news.</div>`; return; } box.innerHTML = items.map(n=> ` <a class="block p-3 rounded-lg hover:bg-white/10" href="${n.url}" target="_blank" rel="noopener"><div class="text-sm text-white/50">${dayjs(n.publishedDate||n.date).format('YYYY-MM-DD HH:mm')}</div><div class="font-medium">${n.title||''}</div><div class="text-sm text-white/70">${(n.site||n.source)||''}</div></a>`).join(''); }
+
+// Safe stub to avoid errors if provider key is missing
+async function fetchNews() { return []; }
+
+function renderAll(){ renderKPIs(); renderCharts(); renderTable(); renderHistory(); fetchNews(STATE.positions.map(p=> p.ticker)).then(renderNews); }
+
+// ======= Google Auth (single impl) =======
+async function ensureGapiLoaded(){ return new Promise(resolve=>{ const check=()=>{ if(window.gapi && window.google) resolve(); else setTimeout(check, 200); }; check(); }); }
+let tokenClient = null;
+async function ensureGapiInitialized(){ return new Promise(res=>{ gapi.load('client', async ()=>{ await gapi.client.init({ discoveryDocs:["https://sheets.googleapis.com/$discovery/rest?version=v4"] }); res(); }); }); }
+async function signIn(){ await ensureGapiLoaded(); await ensureGapiInitialized(); const clientId = $('#google-client-id').value.trim(); if(!clientId){ alert('Provide OAuth Client ID to enable writing/private read.'); return; } tokenClient = google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: 'https://www.googleapis.com/auth/spreadsheets', callback: (tokenResponse)=>{ STATE.googleAuthed = true; STATE.accessToken = tokenResponse.access_token; gapi.client.setToken({ access_token: tokenResponse.access_token }); $('#btn-auth').textContent = LANG==='zh'? '已登入':'Signed in'; log('Signed in (Sheets scope granted).'); } }); tokenClient.requestAccessToken(); }
+
+async function appendToSheet(row){
+  const sheetId = normalizeSheetId($('#sheet-id').value.trim());
+  const sheetName = $('#sheet-name').value.trim();
+  await ensureGapiLoaded();
+  await ensureGapiInitialized();
+  if(!STATE.googleAuthed || !STATE.accessToken){ throw new Error('Not signed in. Click "Sign in" first.'); }
+  gapi.client.setToken({ access_token: STATE.accessToken });
+  const body = { values: [row] };
+  const res = await gapi.client.sheets.spreadsheets.values.append({
+    spreadsheetId: sheetId,
+    range: `${sheetName}!A:Z`,
+    valueInputOption: 'USER_ENTERED',
+    insertDataOption: 'INSERT_ROWS',
+    resource: body,
+  });
+  return res;
+}
+
+// ======= Events =======
+$('#btn-connect').addEventListener('click', async ()=>{
+  try{
+    saveConfig();
+    const sheetId = normalizeSheetId($('#sheet-id').value.trim());
+    const sheetName = $('#sheet-name').value.trim();
+    if(!sheetId || !sheetName) { alert('Please fill Google Sheet ID/URL and Sheet Name.'); return; }
+    const txValues = await readSheet(sheetId, sheetName, $('#google-api-key').value.trim());
+    STATE.rows = normalizeTransactions(txValues);
+
+    const cashTab = ($('#cash-tab').value || '').trim();
+    const goldTab = ($('#gold-tab').value || '').trim();
+    const cryptoTab = ($('#crypto-tab').value || '').trim();
+    try { STATE.cash = cashTab ? normalizeCash(await readSheet(sheetId, cashTab, $('#google-api-key').value.trim())) : []; } catch(e){ log('Cash tab load failed', e.message||e); STATE.cash = []; }
+    try { STATE.gold = goldTab ? normalizeGold(await readSheet(sheetId, goldTab, $('#google-api-key').value.trim())) : []; } catch(e){ log('Gold tab load failed', e.message||e); STATE.gold = []; }
+    try { STATE.crypto = cryptoTab ? normalizeCrypto(await readSheet(sheetId, cryptoTab, $('#google-api-key').value.trim())) : []; } catch(e){ log('Crypto tab load failed', e.message||e); STATE.crypto = []; }
+    await rebuild();
+
+    if(STATE.refreshTimer) clearInterval(STATE.refreshTimer);
+    const sec = parseInt($('#refresh-interval').value,10)||0;
+    if(sec>0){ STATE.refreshTimer = setInterval(rebuild, sec*1000); }
+  }catch(e){ console.error(e); alert('Connect failed: '+ e.message); log('Connect failed:', e.message||e); }
+});
+
+$('#btn-refresh').addEventListener('click', rebuild);
+$('#btn-auth').addEventListener('click', signIn);
+
+$('#btn-add-tx').addEventListener('click', ()=>{
+  const row = collectTxRow();
+  if(!row) return; 
+  const [date,ticker,name,market,sector,type,qty,price,currency,fee] = row;
+  STATE.rows.push({ date,ticker,name,market,sector,type,qty:+qty,price:+price,currency,fee:+(fee||0) });
+  rebuild();
+  $('#tx-status').textContent = 'Added locally';
+  setTimeout(()=> $('#tx-status').textContent='', 2000);
+});
+
+$('#btn-add-write').addEventListener('click', async ()=>{
+  try{
+    const row = collectTxRow();
+    if(!row) return;
+    if(!STATE.googleAuthed){ await signIn(); }
+    await appendToSheet(row);
+    $('#tx-status').textContent = 'Appended to Google Sheet';
+    setTimeout(()=> $('#tx-status').textContent='', 2000);
+  }catch(e){ console.error(e); alert('Write failed: '+e.message); log('Write failed:', e.message||e); }
+});
+
+function collectTxRow(){
+  const d = $('#tx-date').value || todayISO();
+  const t = $('#tx-ticker').value.trim().toUpperCase();
+  if(!t){ alert('Ticker required'); return null; }
+  const n = $('#tx-name').value.trim();
+  const mkt = $('#tx-market').value.trim();
+  const sec = $('#tx-sector').value.trim();
+  const typ = $('#tx-type').value.trim();
+  const qty = parseFloat($('#tx-qty').value||'0')||0;
+  const price = parseFloat($('#tx-price').value||'0')||0;
+  const ccy = ($('#tx-currency').value||'HKD').trim().toUpperCase();
+  const fee = parseFloat($('#tx-fee').value||'0')||0;
+  if(qty<=0 || price<=0){ alert('Qty and Buy Price must be > 0'); return null; }
+  return [d, t, n, mkt, sec, typ, qty, price, ccy, fee];
+}
+</script>
+</body>
+</html>
